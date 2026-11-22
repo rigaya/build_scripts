@@ -943,20 +943,20 @@ fi
 
 #--- ライブラリバージョン (更新時はここを変更) -----------------
 # git clone で最新取得するもの (aribb24 / SPIRV-Cross / x264 / x265) は含めない
-VER_FFMPEG="9.0.1"
+VER_FFMPEG="9.1"
 VER_FFMPEG4="4.4.8"
-VER_ZLIB="1.3.2"
-VER_LIBPNG="1.6.58"
+VER_ZLIB="1.4"
+VER_LIBPNG="1.6.59"
 VER_BZIP2="1.0.8"
-VER_XZ="5.8.3"
-VER_EXPAT="2.8.3"
+VER_XZ="5.8.4"
+VER_EXPAT="2.10.0"
 VER_FREETYPE="2.11.0"          # 2.12.1はダメ
 VER_LIBICONV="1.16"
 VER_FONTCONFIG="2.12.6"        # 2.12.6でないといろいろ面倒 -> 2.12.1もだめ, 2.13.0もだめ
 VER_FONTCONFIG_SHA256="064b9ebf060c9e77011733ac9dc0e2ce92870b574cca2405e11f5353a683c334"
-VER_FRIBIDI="1.0.16"
-VER_HARFBUZZ="14.3.0"
-VER_LIBUNIBREAK="7.0"
+VER_FRIBIDI="1.0.18"
+VER_HARFBUZZ="15.2.0"
+VER_LIBUNIBREAK="8.0.1"
 VER_LIBASS="0.17.5"
 VER_LIBASS_X86="0.14.0"        # x86向け
 VER_LIBOGG="1.3.6"
@@ -967,7 +967,7 @@ VER_LAME="4.0"
 VER_TWOLAME="0.4.0"
 VER_LIBSNDFILE="1.2.2"
 VER_SOXR="0.1.3"
-VER_LIBXML2="2.15.3"
+VER_LIBXML2="2.15.4"
 VER_LIBBLURAY="1.5.0"
 VER_LIBARIBCAPTION="1.1.2"
 VER_LIBVPL="2.17.0"
@@ -978,21 +978,21 @@ if [ "$FOR_AMTK" = "TRUE" ]; then
     # build_dep.sh と同じ n12.2.72.0 を使う。
     VER_NV_CODEC_HEADERS="12.2.72.0"
 fi
-VER_LIBVPX="1.16.0"
-VER_DAV1D="1.5.4"
-VER_LIBXXHASH="0.8.3"
-VER_GLSLANG="16.5.0"
-VER_SHADERC="2026.3"
-VER_DOVI_TOOL="2.3.3"
-VER_LIBJPEG_TURBO="3.2.0"
-VER_LCMS2="2.19.1"
-VER_VULKAN_LOADER="1.4.359"
+VER_LIBVPX="1.17.0"
+VER_DAV1D="1.5.5"
+VER_LIBXXHASH="0.8.4"
+VER_GLSLANG="16.6.0"
+VER_SHADERC="2026.4"
+VER_DOVI_TOOL="2.3.4"
+VER_LIBJPEG_TURBO="3.2.1"
+VER_LCMS2="2.20"
+VER_VULKAN_LOADER="1.4.369"
 VER_ZIMG="3.0.6"
-VER_LIBPLACEBO="7.360.1"
+VER_LIBPLACEBO="7.387.0"
 VER_VVENC="1.14.0"
-VER_SVT_AV1="4.2.0"
+VER_SVT_AV1="4.3.1"
 VER_XVIDCORE="1.3.7"
-VER_VMAF="3.2.0"
+VER_VMAF="3.2.1"
 
 if [ "$TARGET_ARCH" = "x86" ]; then
     VER_LIBASS="${VER_LIBASS_X86}"
@@ -1294,9 +1294,10 @@ if should_build VVENC && [ ! -d "vvenc-${VER_VVENC}" ]; then
 fi
 
 if should_build SVT_AV1 && [ ! -d "svt-av1" ]; then
-    download_archive "SVT-AV1-v${VER_SVT_AV1}.tar.gz" "https://gitlab.com/AOMediaCodec/SVT-AV1/-/archive/v${VER_SVT_AV1}/SVT-AV1-v${VER_SVT_AV1}.tar.gz"
-    tar xf SVT-AV1-v${VER_SVT_AV1}.tar.gz
-    mv SVT-AV1-v${VER_SVT_AV1} svt-av1
+    # 公式リポジトリは GitHub。タグ vX.Y.Z の展開ディレクトリは SVT-AV1-X.Y.Z
+    download_archive "SVT-AV1-${VER_SVT_AV1}.tar.gz" "https://github.com/AOMediaCodec/SVT-AV1/archive/refs/tags/v${VER_SVT_AV1}.tar.gz"
+    tar xf SVT-AV1-${VER_SVT_AV1}.tar.gz
+    mv SVT-AV1-${VER_SVT_AV1} svt-av1
 fi
 
 if should_build XVIDCORE && [ ! -d "xvidcore" ]; then
@@ -2046,6 +2047,8 @@ if should_build LIBVPL && [ ! -d "libvpl" ]; then
     find "${SRC_DIR}" -type d -name "libvpl-*" | xargs -i cp -r {} ./libvpl
     start_build "libvpl"
     cd libvpl
+    # MinGW では _MSC_VER が未定義のため wcscpy_s がマクロ化され、windows.h と衝突する
+    patch -p1 < "$PATCHES_DIR/libvpl-mingw-wcscpy_s.diff"
     #script/bootstrap
     # MinGW32(32bit)では CMAKE_INSTALL_LIBDIR=lib がソースツリー内の lib/ への絶対パスに
     # 解決されてしまうため、インストール先を明示する
@@ -2267,7 +2270,7 @@ fi
 
 cd $BUILD_DIR/$TARGET_ARCH
 if should_build VULKAN_LOADER && [ ! -d "Vulkan-Loader" ]; then
-    find "${SRC_DIR}" -type d -name "Vulkan-Loader*" | xargs -i cp -r {} ./Vulkan-Loader
+    cp -a "${SRC_DIR}/Vulkan-Loader-${VER_VULKAN_LOADER}" ./Vulkan-Loader
     start_build "Vulkan-Loader"
     cd ./Vulkan-Loader
     patch -p1 < $PATCHES_DIR/vulkan_loader_static.diff
@@ -2567,21 +2570,41 @@ if should_build X265; then
     fi
 fi
 
+install_xvidcore_lib() {
+    local built=""
+    # MinGW の platform.inc は静的ライブラリ名を xvidcore.a にする。
+    # Unix 向けの libxvidcore.a も残っている場合はそちらを使う。
+    if [ -f '=build/libxvidcore.a' ]; then
+        built='=build/libxvidcore.a'
+    elif [ -f '=build/xvidcore.a' ]; then
+        built='=build/xvidcore.a'
+    else
+        echo "xvidcore static library was not built"
+        exit 1
+    fi
+    mkdir -p "$INSTALL_DIR/include" "$INSTALL_DIR/lib"
+    cp ../../src/xvid.h "$INSTALL_DIR/include/"
+    cp "$built" "$INSTALL_DIR/lib/libxvidcore.a"
+}
+
 if should_build XVIDCORE; then
     cd $BUILD_DIR/$TARGET_ARCH
-    if [ ! -d "xvidcore" ]; then
-        find "${SRC_DIR}" -type d -name "xvidcore*" | xargs -i cp -r {} ./xvidcore
-        start_build "xvidcore"
+    if [ ! -d "xvidcore" ] || [ ! -f "$INSTALL_DIR/lib/libxvidcore.a" ]; then
+        if [ ! -d "xvidcore" ]; then
+            find "${SRC_DIR}" -type d -name "xvidcore*" | xargs -i cp -r {} ./xvidcore
+        fi
         cd xvidcore/build/generic
-        ./configure --help
-        ./bootstrap.sh
-        CFLAGS="${BUILD_CCFLAGS} -std=gnu17" \
-        CPPFLAGS=${BUILD_CCFLAGS} \
-        LDFLAGS=${BUILD_LDFLAGS} \
-        ./configure --prefix=$INSTALL_DIR
-        make -j${NJOBS}
-        cp ../../src/xvid.h $INSTALL_DIR/include/
-        cp '=build/libxvidcore.a' $INSTALL_DIR/lib/libxvidcore.a
+        if [ ! -f '=build/libxvidcore.a' ] && [ ! -f '=build/xvidcore.a' ]; then
+            start_build "xvidcore"
+            ./configure --help
+            ./bootstrap.sh
+            CFLAGS="${BUILD_CCFLAGS} -std=gnu17" \
+            CPPFLAGS=${BUILD_CCFLAGS} \
+            LDFLAGS=${BUILD_LDFLAGS} \
+            ./configure --prefix=$INSTALL_DIR
+            make -j${NJOBS}
+        fi
+        install_xvidcore_lib
     fi
 fi
 

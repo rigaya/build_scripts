@@ -64,7 +64,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 WORK_DIR="${WORK_DIR:-${SCRIPT_DIR}}"
 SRC_DIR="${SRC_DIR:-${WORK_DIR}/src}"
 BUILD_DIR="${BUILD_DIR:-${WORK_DIR}}"
-VMAF_VERSION="${VMAF_VERSION:-3.2.0}"
+VMAF_VERSION="${VMAF_VERSION:-3.2.1}"
 VMAF_ARCHIVE="v${VMAF_VERSION}.tar.gz"
 VMAF_URL="https://github.com/Netflix/vmaf/archive/refs/tags/${VMAF_ARCHIVE}"
 VMAF_SRC_STAMP_DIR="vmaf-${VMAF_VERSION}"
@@ -520,6 +520,12 @@ apply_cuda_correctness_patches() {
     if grep -q 'src_stride / sizeof(uint16_t)' "${motion_file}"; then
         return 0
     fi
+    # v3.2.1 以降は uint8_t 経由のバイトストライド参照に修正済み。
+    # 旧パッチの文脈行は残っていないため、適用しようとすると patch が失敗して終了する。
+    if grep -F -q 'reinterpret_cast<const uint8_t*>(src.data[0])' "${motion_file}"; then
+        log "libvmaf CUDA motionはバイトストライド参照済みのためstride修正をスキップします。"
+        return 0
+    fi
 
     log "libvmaf CUDA motionの10bit以上でのstride計算を修正します。"
     (
@@ -535,10 +541,10 @@ diff --git a/src/feature/cuda/integer_motion/motion_score.cu b/src/feature/cuda/
 -                blurred_y += filter_d[yf] * (reinterpret_cast<const uint16_t*>(src.data[0]) + mirror(y-radius+yf, height) * src.stride[0])[mirror(x-radius+xf, width)];
 +                blurred_y += filter_d[yf] * (reinterpret_cast<const uint16_t*>(src.data[0]) + mirror(y-radius+yf, height) * (src_stride / sizeof(uint16_t)))[mirror(x-radius+xf, width)];
              }
-             blurred += filter_d[xf]*((blurred_y + add_before_shift_y) >> shift_var_y);
-         }
+            blurred += filter_d[xf]*((blurred_y + add_before_shift_y) >> shift_var_y);
+        }
 PATCH
-    )
+    ) || die "libvmaf CUDA motionのstrideパッチ適用に失敗しました: ${motion_file}"
 }
 
 maybe_archive_sources() {

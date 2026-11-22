@@ -1,0 +1,14 @@
+--- a/libvpl/src/windows/mfx_dispatcher_defs.h
++++ b/libvpl/src/windows/mfx_dispatcher_defs.h
+@@ -17,7 +17,10 @@
+ #define MAX_PLUGIN_PATH 4096
+ #define MAX_PLUGIN_NAME 4096
+ 
+-#if _MSC_VER < 1400
++// _MSC_VER is undefined on MinGW and compares as 0, so this used to replace
++// wcscpy_s/wcscat_s with statement macros. Newer MinGW headers call the real
++// functions from stralign.h, and the macros break that compilation.
++#if defined(_MSC_VER) && _MSC_VER < 1400
+     #define wcscpy_s(to, to_size, from) \
+         (void)(to_size);                \
+         wcscpy(to, from)

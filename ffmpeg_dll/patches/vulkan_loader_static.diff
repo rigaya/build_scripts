@@ -98,23 +98,22 @@
      #
 --- a/loader/loader_windows.c
 +++ b/loader/loader_windows.c
-@@ -95,6 +95,7 @@ void windows_initialization(void) {
+@@ -98,6 +98,7 @@ void windows_initialization(void) {
  #endif
  }
  
 +#if 0
- BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
-     (void)hinst;
+ BOOL WINAPI DllMain(HINSTANCE hinstance, DWORD reason, LPVOID reserved) {
+     (void)hinstance;
      switch (reason) {
-@@ -115,6 +116,8 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
+@@ -117,6 +118,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstance, DWORD reason, LPVOID reserved) {
+             break;
      }
      return TRUE;
  }
 +#endif
-+
  
- VkResult windows_add_json_entry(const struct loader_instance *inst, struct loader_string_list *search_paths,
-                                 LPCSTR key_name,  // key name - used for debug prints - i.e. VulkanDriverName
+ static wchar_t* loader_get_next_path_wide(wchar_t* path) {
 --- a/loader/vulkan.pc.in
 +++ b/loader/vulkan.pc.in
 @@ -6,5 +6,5 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR_PC@

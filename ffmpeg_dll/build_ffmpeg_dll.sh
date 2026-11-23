@@ -2125,26 +2125,30 @@ if should_build NV_CODEC_HEADERS && [ ! -d "nv-codec-headers" ]; then
 fi
 
 cd $BUILD_DIR/$TARGET_ARCH
-if should_build LIBXXHASH && [ ! -d "libxxhash" ]; then
-    find "${SRC_DIR}" -type d -name "libxxhash-*" | xargs -i cp -r {} ./libxxhash
+if should_build LIBXXHASH && {
+    [ ! -f "$INSTALL_DIR/lib/libxxhash.a" ] ||
+    [ ! -f "$INSTALL_DIR/include/xxhash.h" ] ||
+    ! grep -Fxq "Version: ${VER_LIBXXHASH}" "$INSTALL_DIR/lib/pkgconfig/libxxhash.pc" 2>/dev/null
+}; then
     start_build "libxxhash"
-    cd ./libxxhash
-    mkdir build && cd build
+    # xxHash 0.8.4ではbuild/cmakeにCMakeLists.txtがあるため、別の場所にビルドする。
+    XXHASH_BUILD_DIR="libxxhash/_build-${VER_LIBXXHASH}"
     CC=gcc \
     CXX=g++ \
     CFLAGS="${BUILD_CCFLAGS}" \
     CPPFLAGS="${BUILD_CCFLAGS}" \
     LDFLAGS="${BUILD_LDFLAGS}" \
     cmake -G "${CMAKE_GENERATOR}" \
-      -DCMAKE_INSTALL_PREFIX=$INSTALL_DIR \
+      -S "${SRC_DIR}/libxxhash-${VER_LIBXXHASH}/build/cmake" \
+      -B "$XXHASH_BUILD_DIR" \
+      -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
       -DCMAKE_INSTALL_LIBDIR=lib \
       -DCMAKE_BUILD_TYPE=Release \
       -DBUILD_SHARED_LIBS=OFF \
       -DXXHASH_BUILD_XXHSUM=OFF \
-      -DDISPATCH=ON \
-      ../cmake_unofficial
-    cmake --build . --parallel $NJOBS
-    cmake --install "$(pwd -W)"
+      -DDISPATCH=ON
+    cmake --build "$XXHASH_BUILD_DIR" --parallel "$NJOBS"
+    cmake --install "$XXHASH_BUILD_DIR"
 fi
 
 cd $BUILD_DIR/$TARGET_ARCH

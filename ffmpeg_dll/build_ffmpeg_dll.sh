@@ -3136,6 +3136,7 @@ PKG_CONFIG_PATH=${PKG_CONFIG_PATH_FFMPEG} \
 --disable-v4l2-m2m \
 --disable-sdl2 \
 --disable-schannel \
+--disable-libcurl \
 --disable-securetransport \
 --disable-alsa \
 --disable-sndio \
@@ -3178,6 +3179,7 @@ $GPL_LIBS \
 --disable-d3d11va \
 $FFMPEG5_CUDA_DISABLE_FLAGS \
 $FFMPEG_X86_DISABLE_FLAGS \
+--disable-libcurl \
 --disable-network \
 --disable-bsfs \
 --enable-swresample \
@@ -3215,6 +3217,7 @@ $PKG_CONFIG_FLAGS \
 --disable-debug \
 --disable-shared \
 --disable-doc \
+--disable-libcurl \
 $SWSCALE_ARG \
 $FFMPEG_DISABLE_ASM \
 $ENCODER_LIBS \
@@ -3280,6 +3283,7 @@ $PKG_CONFIG_FLAGS \
 --target-os="${FFMPEG_TARGET_OS}" \
 --enable-version3 \
 --disable-doc \
+--disable-libcurl \
 $SWSCALE_ARG \
 $FFMPEG_DISABLE_ASM \
 $GPL_LIBS \

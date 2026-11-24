@@ -2322,6 +2322,7 @@ if should_build LIBPLACEBO && [ ! -d "libplacebo" ]; then
     if [ "$MINGWDIR" != "" ]; then
         patch -p1 < $PATCHES_DIR/libplacebo_use_shaderc_combined.diff
         patch -p1 < $PATCHES_DIR/libplacebo_d3d11_build.diff
+        patch -p1 < $PATCHES_DIR/libplacebo_win32_alloc_alignment.diff
     fi
     if [ "$MINGWDIR" = "" ]; then
         LIBPLACEBO_D3D11_OPT="-Dd3d11=disabled"
@@ -2351,6 +2352,7 @@ if should_build LIBPLACEBO_DLL; then
         if [ "$MINGWDIR" != "" ]; then
             patch -p1 < $PATCHES_DIR/libplacebo_use_shaderc_combined.diff
             patch -p1 < $PATCHES_DIR/libplacebo_d3d11_build.diff
+            patch -p1 < $PATCHES_DIR/libplacebo_win32_alloc_alignment.diff
         fi
         CC=gcc \
         CXX=g++ \

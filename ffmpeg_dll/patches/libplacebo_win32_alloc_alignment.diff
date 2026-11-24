@@ -1,0 +1,75 @@
+--- a/src/pl_alloc.c
++++ b/src/pl_alloc.c
+@@ -17,6 +17,19 @@
+ 
+ #include "common.h"
+ 
++#if defined(_WIN32) && !defined(_WIN64)
++#include <malloc.h>
++
++// MinGWのSSE2向けコードはヒープでも16バイト境界を前提とする。
++#define header_malloc(size) _aligned_malloc(size, alignof(struct header))
++#define header_realloc(ptr, size) _aligned_realloc(ptr, size, alignof(struct header))
++#define header_free(ptr) _aligned_free(ptr)
++#else
++#define header_malloc(size) malloc(size)
++#define header_realloc(ptr, size) realloc(ptr, size)
++#define header_free(ptr) free(ptr)
++#endif
++
+ struct header {
+ #ifndef NDEBUG
+ #define MAGIC 0x20210119LU
+@@ -27,7 +40,11 @@
+     struct ext *ext;
+ 
+     // Pointer to actual data, for alignment purposes
++#if defined(_WIN32) && !defined(_WIN64)
++    alignas(16) max_align_t data[];
++#else
+     max_align_t data[];
++#endif
+ };
+ 
+ // Lazily allocated, to save space for leaf allocations and allocations which
+@@ -120,7 +137,7 @@
+     if (size >= MAX_ALLOC)
+         return oom();
+ 
+-    struct header *h = malloc(PTR_OFFSET + size);
++    struct header *h = header_malloc(PTR_OFFSET + size);
+     if (!h)
+         return oom();
+ 
+@@ -139,9 +156,10 @@
+     if (size >= MAX_ALLOC)
+         return oom();
+ 
+-    struct header *h = calloc(1, PTR_OFFSET + size);
+-    if (!h)
+-        return oom();
++    struct header *h = header_malloc(PTR_OFFSET + size);
++    if (!h)
++        return oom();
++    memset(h, 0, PTR_OFFSET + size);
+ 
+ #ifndef NDEBUG
+     h->magic = MAGIC;
+@@ -165,7 +183,7 @@
+         return ptr;
+ 
+     struct header *old_h = h;
+-    h = realloc(h, PTR_OFFSET + size);
++    h = header_realloc(h, PTR_OFFSET + size);
+     if (!h)
+         return oom();
+ 
+@@ -203,7 +221,7 @@
+     unlink_child(h->parent, h);
+ 
+     free(h->ext);
+-    free(h);
++    header_free(h);
+ }
+ 
+ void pl_free_children(void *ptr)

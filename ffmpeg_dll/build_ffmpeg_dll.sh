@@ -1603,19 +1603,29 @@ if should_build FONTCONFIG && [ ! -d "fontconfig" ]; then
 fi
 
 cd $BUILD_DIR/$TARGET_ARCH
-if should_build FRIBIDI && [ ! -d "fribidi" ]; then
+# ディレクトリだけ残って fribidi.pc が無いと、再実行時に libass の configure が失敗する
+if should_build FRIBIDI && [ ! -f "$INSTALL_DIR/lib/pkgconfig/fribidi.pc" ]; then
+    rm -rf fribidi
     find "${SRC_DIR}" -type d -name "fribidi-*" | xargs -i cp -r {} ./fribidi
     start_build "fribidi"
     cd ./fribidi
-    autoreconf -fvi
+    # autotools には man/doc を切る指定が無く、help2man 無しだと make が失敗して
+    # fribidi.pc まで届かない。meson は -Ddocs=false -Dbin=false で CLI と man/doc を省略できる。
+    # tests も切らないと bin/ に入り、同梱 man のインストール処理が走る。
+    CC=gcc \
     PKG_CONFIG_PATH=${INSTALL_DIR}/lib/pkgconfig \
     CFLAGS="${BUILD_CCFLAGS_SMALL}" \
     CPPFLAGS="${BUILD_CCFLAGS_SMALL}" \
-    ./configure \
-    --prefix=$INSTALL_DIR \
-    --enable-static \
-    --enable-shared=no
-    make -j$NJOBS && make install
+    meson setup build \
+      --prefix=$INSTALL_DIR \
+      --libdir=lib \
+      -Dbuildtype=release \
+      -Ddefault_library=static \
+      -Ddocs=false \
+      -Dbin=false \
+      -Dtests=false \
+      -Dc_args="${BUILD_CCFLAGS_SMALL}"
+    ninja -C build install
 fi
 
 # cd $BUILD_DIR/$TARGET_ARCH

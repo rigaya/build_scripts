@@ -53,6 +53,7 @@ ENABLE_SWSCALE="FALSE"
 FOR_FFMPEG4="FALSE"
 FOR_AUDENC="FALSE"
 FOR_TSREPLACE="FALSE"
+FOR_PROBE="FALSE"
 FOR_AMTK="FALSE"
 ADD_TLVMMT="FALSE"
 BUILD_EXE="FALSE"
@@ -68,7 +69,7 @@ ENABLE_V4L2_MULTIPLANAR="FALSE"
 
 set -e
 
-# [ audenc, exe, tsreplace, amtk ]
+# ビルド種別: audenc、exe、tsreplace、probe_nvenc、probe_vaapi、amtk
 TARGET_BUILD=""
 
 while [[ $# -gt 0 ]]; do
@@ -114,6 +115,9 @@ elif [ "$TARGET_BUILD" = "exe" ]; then
 elif [ "$TARGET_BUILD" = "tsreplace" ]; then
     FOR_TSREPLACE="TRUE"
     TARGET_DIR_NAME="tsreplace"
+elif [ "$TARGET_BUILD" = "probe_nvenc" ] || [ "$TARGET_BUILD" = "probe_vaapi" ]; then
+    FOR_PROBE="TRUE"
+    TARGET_DIR_NAME="$TARGET_BUILD"
 else
     TARGET_DIR_NAME="build_dll"
 fi
@@ -203,6 +207,17 @@ if [ "$MINGWDIR" = "" ]; then
     FFMPEG_TARGET_OS="linux"
 else
     FFMPEG_TARGET_OS="mingw32"
+fi
+
+if [ "$FOR_PROBE" = "TRUE" ]; then
+    if [ "$MINGWDIR" != "" ] || [ "$FOR_FFMPEG4" = "TRUE" ]; then
+        echo "probe_nvencとprobe_vaapiは現行FFmpegのLinuxビルド専用です。" >&2
+        exit 1
+    fi
+    if [ "$SRC_ARCHIVE_ONLY" = "TRUE" ]; then
+        echo "probe_nvencとprobe_vaapiでは--src-archive-onlyを指定できません。" >&2
+        exit 1
+    fi
 fi
 
 if [ "$FOR_AMTK" = "TRUE" ]; then
@@ -733,7 +748,7 @@ if [ "$FOR_TSREPLACE" = "TRUE" ]; then
 fi
 
 # --- 音声系ライブラリ (通常モードで必要) ---
-if [ "$FOR_TSREPLACE" != "TRUE" ] && [ "$FOR_AMTK" != "TRUE" ]; then
+if [ "$FOR_TSREPLACE" != "TRUE" ] && [ "$FOR_AMTK" != "TRUE" ] && [ "$FOR_PROBE" != "TRUE" ]; then
     BUILD_LIB_OPUS="TRUE"
     BUILD_LIB_LIBOGG="TRUE"
     BUILD_LIB_LIBVORBIS="TRUE"
@@ -745,7 +760,7 @@ if [ "$FOR_TSREPLACE" != "TRUE" ] && [ "$FOR_AMTK" != "TRUE" ]; then
 fi
 
 # --- 映像系ライブラリ (audenc以外で必要) ---
-if [ "$FOR_AUDENC" != "TRUE" ] && [ "$FOR_TSREPLACE" != "TRUE" ] && [ "$FOR_AMTK" != "TRUE" ]; then
+if [ "$FOR_AUDENC" != "TRUE" ] && [ "$FOR_TSREPLACE" != "TRUE" ] && [ "$FOR_AMTK" != "TRUE" ] && [ "$FOR_PROBE" != "TRUE" ]; then
     # 基本ライブラリ (字幕・フォント描画の依存チェーン)
     # freetype <- zlib, bzip2, libpng
     # fontconfig <- freetype, libiconv, expat, libpng
@@ -996,6 +1011,54 @@ VER_VMAF="3.2.1"
 
 if [ "$TARGET_ARCH" = "x86" ]; then
     VER_LIBASS="${VER_LIBASS_X86}"
+fi
+
+# --- 診断用の最小構成 ---
+if [ "$FOR_PROBE" = "TRUE" ]; then
+    # 通常ビルドと同じ版のアーカイブから展開し、共有するソースにはパッチを当てない。
+    archive="ffmpeg-${VER_FFMPEG}.tar.xz"
+    (
+        flock 9
+        download_archive "$archive" "https://ffmpeg.org/releases/${archive}"
+    ) 9>"$SRC_DIR/.ffmpeg-download.lock"
+    mkdir -p "$BUILD_DIR/$TARGET_ARCH"
+    work_dir=$(mktemp -d "$BUILD_DIR/$TARGET_ARCH/work.XXXXXXXX")
+    trap 'find "$work_dir" -depth -delete' EXIT
+    tar xf "$SRC_DIR/$archive" -C "$work_dir"
+    ffmpeg_source="$work_dir/ffmpeg-${VER_FFMPEG}"
+
+    FFMPEG_PROBE_FLAGS=(
+        "--prefix=${INSTALL_DIR}"
+        --enable-version3 --disable-everything --disable-autodetect
+        --disable-programs --disable-network --disable-doc --disable-debug
+        --enable-static --disable-shared --enable-pthreads
+        --disable-swscale
+    )
+    if [ "$TARGET_BUILD" = "probe_vaapi" ]; then
+        # 診断でハードウェアの符号化経路を開くために必要なエンコーダーを組み込む。
+        FFMPEG_PROBE_FLAGS+=(--enable-vaapi --enable-libdrm
+            --enable-encoder=h264_vaapi,hevc_vaapi,av1_vaapi,vp9_vaapi)
+        if [ -n "${LIBVA_BUILD_PREFIX:-}" ]; then
+            patch -d "$ffmpeg_source" -p1 < "$SCRIPT_DIR/patches/ffmpeg_libva_legacy_runtime.diff"
+            export PKG_CONFIG_PATH="${LIBVA_BUILD_PREFIX}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
+            FFMPEG_PROBE_FLAGS+=(--extra-libs=-ldl)
+        fi
+    fi
+
+    mkdir "$work_dir/obj"
+    cd "$work_dir/obj"
+    "$ffmpeg_source/configure" "${FFMPEG_PROBE_FLAGS[@]}"
+    make -j"$NJOBS"
+    make install
+    if [ "$TARGET_BUILD" = "probe_vaapi" ] && [ -n "${LIBVA_BUILD_PREFIX:-}" ]; then
+        # 互換パッチが使うdlsymの依存を静的リンク先にも伝える。
+        sed -i 's/^Libs.private:.*/& -ldl/' \
+            "$INSTALL_DIR/lib/pkgconfig/libavcodec.pc" "$INSTALL_DIR/lib/pkgconfig/libavutil.pc"
+    fi
+    install -D -m 644 -t "$INSTALL_DIR/share/licenses/ffmpeg" \
+        "$ffmpeg_source/COPYING.LGPLv3" "$ffmpeg_source/COPYING.GPLv3"
+    echo "FFmpegの診断用ビルド完了: ${INSTALL_DIR}"
+    exit 0
 fi
 
 #--- ソースのダウンロード ---------------------------------------
